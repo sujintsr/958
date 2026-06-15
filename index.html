@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>958 - Udaya School of Engineering Attendance</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+<style>
+
+body{
+    font-family: Arial, sans-serif;
+    background:#f7f0f8;
+    margin:20px;
+}
+
+.container{
+    max-width:1100px;
+    margin:auto;
+    background:rgb(214, 227, 114);
+    padding:25px;
+    border-radius:12px;
+    box-shadow:0px 0px 15px rgba(0,0,0,0.15);
+}
+
+h1{
+    text-align:center;
+    color:#003366;
+    margin-bottom:5px;
+}
+
+h2{
+    text-align:center;
+    color:#0066cc;
+    margin-top:0;
+}
+
+.date-box{
+    margin-top:20px;
+    margin-bottom:20px;
+    font-size:18px;
+}
+
+input[type="date"]{
+    padding:8px;
+    font-size:16px;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+th{
+    background:#003366;
+    color:white;
+    padding:12px;
+}
+
+td{
+    border:1px solid #ccc;
+    padding:10px;
+    text-align:center;
+}
+
+tr:nth-child(even){
+    background:#f7f7f7;
+}
+
+button{
+    margin-top:20px;
+    padding:12px 25px;
+    background:#0066cc;
+    color:white;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+    font-size:16px;
+}
+
+button:hover{
+    background:#004d99;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>958 UDAYA SCHOOL OF ENGINEERING</h1>
+<h2>ATTENDANCE SHEET</h2>
+
+<div class="date-box">
+<label><strong>Date :</strong></label>
+<input type="date"
+id="attendanceDate"
+onchange="loadAttendance()">
+</div>
+
+
+<div style="margin-bottom:15px;">
+<input type="text" id="departmentName" placeholder="New Department">
+<button onclick="addDepartment()">Add Department</button>
+<select id="departmentSelect" onchange="loadStudents()"></select>
+<button onclick="removeDepartment()">Remove Department</button>
+</div>
+
+<div style="margin-bottom:15px;">
+<input type="text" id="studentName" placeholder="Student Name">
+<button onclick="addStudent()">Add Student</button>
+<button onclick="removeSelectedStudents()">Remove Selected</button>
+</div>
+
+<table id="attendanceTable">
+
+<thead>
+<tr>
+<th>S.No</th>
+<th>Student Name</th>
+<th>Present</th>
+<th>Absent</th>
+</tr>
+</thead>
+
+<tbody id="studentTableBody"></tbody>
+
+</table>
+
+<button onclick="saveAttendance()">Save Attendance</button>
+
+<button onclick="deleteAttendance()">Delete Attendance</button>
+
+<button onclick="generateMonthlyPDF()">
+Monthly Attendance PDF
+</button>
+
+<button onclick="downloadPDF()">
+Daily Attendance PDF
+</button>
+
+</div>
+
+<script>
+
+function getDepartments(){ return JSON.parse(localStorage.getItem("departments")) || {"Mechanical Engineering":[]}; }
+function saveDepartments(data){ localStorage.setItem("departments",JSON.stringify(data)); }
+
+function initDepartments(){
+ const deps=getDepartments();
+ const sel=document.getElementById("departmentSelect");
+ sel.innerHTML="";
+ Object.keys(deps).forEach(d=>{
+   const o=document.createElement("option"); o.value=d; o.textContent=d; sel.appendChild(o);
+ });
+ loadStudents();
+}
+
+function addDepartment(){
+ const name=document.getElementById("departmentName").value.trim();
+ if(!name) return;
+ const deps=getDepartments();
+ if(!deps[name]) deps[name]=[];
+ saveDepartments(deps);
+ document.getElementById("departmentName").value="";
+ initDepartments();
+}
+function removeDepartment(){
+
+    const dep = document.getElementById("departmentSelect").value;
+
+    if(!dep){
+        alert("Select a department");
+        return;
+    }
+
+    if(!confirm("Delete department '" + dep + "' and all its students?")){
+        return;
+    }
+
+    const deps = getDepartments();
+
+    delete deps[dep];
+
+    if(Object.keys(deps).length === 0){
+        deps["Mechanical Engineering"] = [];
+    }
+
+    saveDepartments(deps);
+
+    initDepartments();
+
+    alert("Department removed successfully");
+}
+
+function addStudent(){
+ const name=document.getElementById("studentName").value.trim();
+ const dep=document.getElementById("departmentSelect").value;
+ if(!name || !dep) return;
+ const deps=getDepartments();
+ deps[dep].push(name);
+ saveDepartments(deps);
+ document.getElementById("studentName").value="";
+ loadStudents();
+}
+
+function loadStudents(){
+ const dep=document.getElementById("departmentSelect").value;
+ const deps=getDepartments();
+ const tbody=document.getElementById("studentTableBody");
+ tbody.innerHTML="";
+ (deps[dep]||[]).forEach((name,i)=>{
+   tbody.innerHTML += `<tr>
+   <td>${i+1}</td>
+   <td><input type="checkbox" class="removeStudent"> ${name}</td>
+   <td><input type="radio" name="s${i}"></td>
+   <td><input type="radio" name="s${i}"></td>
+   </tr>`;
+ });
+}
+
+function removeSelectedStudents(){
+ const dep=document.getElementById("departmentSelect").value;
+ const deps=getDepartments();
+ const checks=document.querySelectorAll(".removeStudent");
+ deps[dep]=deps[dep].filter((_,i)=>!checks[i].checked);
+ saveDepartments(deps);
+ loadStudents();
+}
+
+window.addEventListener('load',initDepartments);
+
+
+function downloadPDF(){
+
+const { jsPDF } = window.jspdf;
+
+const doc = new jsPDF();
+
+const date = document.getElementById("attendanceDate").value;
+
+
+doc.setFont("helvetica","bold");
+doc.setFontSize(22);
+doc.text("958-UDAYA SCHOOL OF ENGINEERING",105,18,{align:"center"});
+
+doc.setFontSize(16);
+const department =
+document.getElementById("departmentSelect").value || "Department";
+
+doc.text(department.toUpperCase(),105,28,{align:"center"});
+
+doc.setFontSize(14);
+doc.text("ATTENDANCE REGISTER",105,38,{align:"center"});
+
+doc.line(15,43,195,43);
+
+doc.setFontSize(12);
+doc.text("Date : " + date,15,52);
+
+let data=[];
+
+let presentCount = 0;
+let absentCount = 0;
+
+document.querySelectorAll("#attendanceTable tbody tr")
+.forEach((row,index)=>{
+
+    let name = row.cells[1].innerText;
+
+    let present = row.cells[2].querySelector("input").checked;
+    let absent = row.cells[3].querySelector("input").checked;
+
+    let status = "Not Marked";
+
+    if(present){
+        status = "Present";
+        presentCount++;
+    }
+
+    if(absent){
+        status = "Absent";
+        absentCount++;
+    }
+
+    data.push([
+        index + 1,
+        name,
+        status
+    ]);
+});
+
+doc.autoTable({
+    startY: 60,
+    head: [['S.No', 'Student Name', 'Attendance']],
+    body: data,
+    theme: 'grid',
+    styles: {
+        fontSize: 10,
+        cellPadding: 3,
+        halign: 'center'
+    },
+    headStyles: {
+        fontSize: 11,
+        fontStyle: 'bold'
+    },
+
+    didParseCell: function (data) {
+
+        // Attendance column
+        if (data.column.index === 2) {
+
+            if (data.cell.raw === "Absent") {
+                data.cell.styles.textColor = [255, 0, 0];
+                data.cell.styles.fillColor = [220, 220, 220]; // Red
+                data.cell.styles.fontStyle = 'bold';
+            }
+
+            if (data.cell.raw === "Present") {
+                data.cell.styles.textColor = [0, 128, 0]; // Green
+                data.cell.styles.fontStyle = 'bold';
+            }
+        }
+    }
+});
+let finalY = doc.lastAutoTable.finalY + 15;
+
+// Present Box
+doc.setFillColor(220, 255, 220);
+doc.roundedRect(25, finalY, 65, 20, 3, 3, 'F');
+
+doc.setFontSize(14);
+doc.setFont("helvetica", "bold");
+doc.setTextColor(0, 120, 0);
+doc.text("Present", 45, finalY + 8);
+doc.text(String(presentCount), 55, finalY + 16);
+
+// Absent Box
+doc.setFillColor(235, 235, 235);
+doc.roundedRect(120, finalY, 65, 20, 3, 3, 'F');
+
+doc.setTextColor(255, 0, 0);
+doc.text("Absent", 140, finalY + 8);
+doc.text(String(absentCount), 150, finalY + 16);
+
+// Total Students
+doc.setTextColor(0, 0, 0);
+doc.setFontSize(12);
+doc.text(
+    "Total Students : " + (presentCount + absentCount),
+    105,
+    finalY + 32,
+    { align: "center" }
+);
+
+// Get selected date
+let selectedDate = document.getElementById("attendanceDate").value;
+
+if (!selectedDate) {
+    alert("Please select a date.");
+    return;
+}
+
+let formattedDate = selectedDate.split("-").reverse().join("-");
+
+const departmentName =
+document.getElementById("departmentSelect").value
+.replace(/[^a-zA-Z0-9]/g,"_");
+
+doc.save(
+departmentName +
+"_Attendance_" +
+formattedDate +
+".pdf"
+);
+
+}
+function saveAttendance(){
+
+let date = document.getElementById("attendanceDate").value;
+
+if(!date){
+    alert("Select Date");
+    return;
+}
+
+let attendanceData = [];
+
+document.querySelectorAll("#attendanceTable tbody tr")
+.forEach((row,index)=>{
+
+    let name = row.cells[1].innerText;
+
+    let present =
+    row.cells[2].querySelector("input").checked;
+
+    let absent =
+    row.cells[3].querySelector("input").checked;
+
+    let status = "";
+
+    if(present) status = "Present";
+    if(absent) status = "Absent";
+
+    attendanceData.push({
+        name:name,
+        status:status
+    });
+
+});
+
+let records =
+JSON.parse(localStorage.getItem("attendanceRecords")) || {};
+
+records[date] = attendanceData;
+
+localStorage.setItem(
+    "attendanceRecords",
+    JSON.stringify(records)
+);
+
+alert("Attendance Saved Successfully");
+}
+function generateMonthlyPDF(){
+
+    let month = prompt("Enter Month (YYYY-MM)");
+
+    if(!month) return;
+
+    let records =
+    JSON.parse(localStorage.getItem("attendanceRecords")) || {};
+
+    let dates = [];
+
+    for(let date in records){
+
+        if(date.startsWith(month)){
+            dates.push(date);
+        }
+    }
+
+    dates.sort();
+
+    if(dates.length===0){
+        alert("No attendance found for this month");
+        return;
+    }
+
+    let students = {};
+
+    dates.forEach(date=>{
+
+        records[date].forEach(student=>{
+
+            if(!students[student.name]){
+
+                students[student.name] = {
+                    present:0,
+                    absent:0,
+                    dates:{}
+                };
+            }
+
+            students[student.name].dates[date] =
+            student.status;
+
+            if(student.status==="Present")
+                students[student.name].present++;
+
+            if(student.status==="Absent")
+                students[student.name].absent++;
+        });
+
+    });
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF('landscape');
+
+    doc.setFontSize(18);
+    doc.text(
+        "958 UDAYA SCHOOL OF ENGINEERING",
+        148,
+        15,
+        {align:"center"}
+    );
+
+    doc.setFontSize(14);
+    const department =
+document.getElementById("departmentSelect").value || "Department";
+
+doc.setFontSize(14);
+doc.text(
+    department.toUpperCase(),
+    148,
+    25,
+    {align:"center"}
+);
+
+doc.setFontSize(12);
+doc.text(
+    "Monthly Attendance Report - " + month,
+    148,
+    33,
+    {align:"center"}
+);
+
+    let head = [
+        "S.No",
+        "Student Name"
+    ];
+
+    dates.forEach(date=>{
+
+        head.push(
+            date.split("-")[2]
+        );
+
+    });
+
+    head.push("Present");
+    head.push("Absent");
+    head.push("%");
+
+    let body = [];
+
+    let sno = 1;
+
+    for(let name in students){
+
+        let row = [
+            sno++,
+            name
+        ];
+
+        dates.forEach(date=>{
+
+            let status =
+            students[name].dates[date] || "";
+
+            row.push(
+                status==="Present"
+                ? "P"
+                : status==="Absent"
+                ? "A"
+                : "-"
+            );
+
+        });
+
+        let present =
+        students[name].present;
+
+        let absent =
+        students[name].absent;
+
+        let total =
+        present + absent;
+
+        let percentage =
+        total>0
+        ? ((present/total)*100).toFixed(1)
+        : 0;
+
+        row.push(present);
+        row.push(absent);
+        row.push(percentage+"%");
+
+        body.push(row);
+    }
+
+    doc.autoTable({
+        startY:45,
+        head:[head],
+        body:body,
+        theme:'grid',
+        styles:{
+            fontSize:8,
+            halign:'center'
+        },
+        headStyles:{
+            fillColor:[0,51,102]
+        },
+
+        didParseCell:function(data){
+
+            if(data.cell.raw==="A"){
+
+                data.cell.styles.textColor=[255,0,0];
+                data.cell.styles.fontStyle='bold';
+            }
+
+            if(data.cell.raw==="P"){
+
+                data.cell.styles.textColor=[0,128,0];
+                data.cell.styles.fontStyle='bold';
+            }
+
+            if(
+                data.column.index ===
+                head.length-1
+            ){
+
+                let value =
+                parseFloat(
+                    String(data.cell.raw)
+                    .replace("%","")
+                );
+
+                if(value < 75){
+
+                    data.cell.styles.textColor=[255,0,0];
+                    data.cell.styles.fontStyle='bold';
+                }
+            }
+        }
+    });
+
+    doc.save(
+        "Monthly_Attendance_"+month+".pdf"
+    );
+}
+function deleteAttendance(){
+
+    let date =
+    document.getElementById("attendanceDate").value;
+
+    if(!date){
+
+        alert("Please select a date");
+        return;
+    }
+
+    let records =
+    JSON.parse(
+        localStorage.getItem("attendanceRecords")
+    ) || {};
+
+    if(!records[date]){
+
+        alert("No attendance found for this date");
+        return;
+    }
+
+    let confirmDelete =
+    confirm(
+        "Delete attendance for " + date + " ?"
+    );
+
+    if(!confirmDelete) return;
+
+    delete records[date];
+
+    localStorage.setItem(
+        "attendanceRecords",
+        JSON.stringify(records)
+    );
+
+    alert(
+        "Attendance deleted successfully for " +
+        date
+    );
+
+    // Clear selections
+
+    document.querySelectorAll(
+        '#attendanceTable tbody tr'
+    ).forEach(row => {
+
+        row.cells[2]
+        .querySelector("input").checked = false;
+
+        row.cells[3]
+        .querySelector("input").checked = false;
+    });
+}
+
+
+</script>
+
+</body>
+</html>
